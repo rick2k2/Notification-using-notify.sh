@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cross-Device Notification Tester (ntfy.sh)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'media',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    animation: {
+                        'slide-in': 'slideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'slide-out': 'slideOut 0.25s ease-in forwards',
+                    },
+                    keyframes: {
+                        slideIn: {
+                            '0%': { transform: 'translateX(110%) scale(0.95)', opacity: '0' },
+                            '100%': { transform: 'translateX(0) scale(1)', opacity: '1' },
+                        },
+                        slideOut: {
+                            '0%': { transform: 'translateX(0) scale(1)', opacity: '1' },
+                            '100%': { transform: 'translateX(110%) scale(0.95)', opacity: '0' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- In-App Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-3 w-[calc(100%-2rem)] max-w-sm pointer-events-none"></div>
+
+    <!-- Main Wrapper -->
+    <div class="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 flex flex-col gap-6">
+
+        <!-- Header & Permission Bar -->
+        <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+            <div class="flex items-center gap-3.5">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Cross-Device Notification Tester</h1>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Powered by <span class="font-semibold text-indigo-600 dark:text-indigo-400">ntfy.sh</span> &bull; Auto-synced via URL &amp; QR</p>
+                </div>
+            </div>
+
+            <!-- Browser Permission Bar -->
+            <div class="flex flex-wrap items-center gap-2.5 bg-white dark:bg-slate-900 px-3 py-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div id="permission-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                    <span id="permission-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span id="permission-text">Checking...</span>
+                </div>
+                <button id="request-permission-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    Enable Browser Notifications
+                </button>
+            </div>
+        </header>
+
+        <!-- 1. Instant Pair / Connect Another Device Automatically Panel -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+            <div class="flex flex-col md:flex-row items-center md:items-start gap-6">
+                <!-- Dynamic QR Code -->
+                <div class="flex flex-col items-center shrink-0">
+                    <div class="p-2.5 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                        <img 
+                            id="qr-code-img" 
+                            src="https://placehold.co/180x180/f1f5f9/475569?text=Loading+QR..." 
+                            onerror="this.onerror=null;this.src='https://placehold.co/180x180/f1f5f9/475569?text=QR+Unavailable';"
+                            alt="Scan to connect another device" 
+                            class="w-36 h-36 sm:w-44 sm:h-44 rounded-xl object-contain"
+                        >
+                    </div>
+                    <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-2">Scan with phone camera</span>
+                </div>
+
+                <!-- Share Info & Actions -->
+                <div class="flex-1 w-full flex flex-col justify-between gap-4">
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                            <h2 class="text-base sm:text-lg font-bold tracking-tight flex items-center gap-2">
+                                Connect Another Device Automatically
+                            </h2>
+                            <div id="connection-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
+                                <span id="connection-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                                <span id="connection-text">Disconnected</span>
+                            </div>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+                            Your unique channel is active and auto-connected. Scan the QR code or share this link to open the <strong>exact same channel</strong> on your other device—no typing needed!
+                        </p>
+                    </div>
+
+                    <!-- Active Share URL Preview -->
+                    <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                        <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 shrink-0">Active Topic</span>
+                        <span id="active-topic-display" class="text-xs sm:text-sm font-mono font-semibold text-indigo-600 dark:text-indigo-400 truncate">notify-...</span>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button type="button" id="copy-link-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-semibold shadow-sm transition-all cursor-pointer">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                            </svg>
+                            <span id="copy-link-text">Copy Share Link</span>
+                        </button>
+                        <button type="button" id="native-share-btn" class="hidden inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold transition-all cursor-pointer">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                            </svg>
+                            Share Link
+                        </button>
+                        <button type="button" id="connect-toggle-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium transition-all cursor-pointer">
+                            <span id="connect-btn-text">Disconnect</span>
+                        </button>
+                    </div>
+
+                    <!-- Collapsible Advanced / Change Topic -->
+                    <details class="group pt-1">
+                        <summary class="text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer list-none inline-flex items-center gap-1.5 select-none">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 transition-transform group-open:rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                            Advanced / Change Topic
+                        </summary>
+                        <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row gap-2.5">
+                            <div class="relative flex-1">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-mono select-none">ntfy.sh/</span>
+                                <input 
+                                    type="text" 
+                                    id="topic-input" 
+                                    placeholder="e.g. notify-abc123"
+                                    class="w-full pl-[64px] pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500"
+                                >
+                            </div>
+                            <button type="button" id="apply-topic-btn" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition-all cursor-pointer shrink-0">
+                                Switch Topic
+                            </button>
+                            <button type="button" id="generate-new-topic-btn" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-xs font-semibold transition-all cursor-pointer shrink-0">
+                                Generate New Topic
+                            </button>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Workspace Grid -->
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+            
+            <!-- Left Column: Send Panel + Quick Instructions -->
+            <div class="lg:col-span-6 flex flex-col gap-6">
+                
+                <!-- 3. Send Notification Panel -->
+                <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-base font-semibold">Send Notification <span class="text-xs font-normal text-slate-400">(Device A &rarr; Device B)</span></h2>
+                        <!-- Sound Toggle -->
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Sound</span>
+                            <input type="checkbox" id="sound-toggle" class="sr-only peer" checked>
+                            <div class="w-9 h-5 bg-slate-300 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 relative"></div>
+                        </label>
+                    </div>
+
+                    <form id="send-form" class="space-y-4">
+                        <div>
+                            <label for="notif-title" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Title</label>
+                            <input 
+                                type="text" 
+                                id="notif-title" 
+                                value="Hello from Device A"
+                                placeholder="Notification title..."
+                                required
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="notif-body" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Message Body</label>
+                            <textarea 
+                                id="notif-body" 
+                                rows="3"
+                                placeholder="Type your cross-device message here..."
+                                required
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all resize-none"
+                            >Testing real-time push alert across devices via ntfy.sh!</textarea>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div>
+                                <label for="notif-priority" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Priority</label>
+                                <select id="notif-priority" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 cursor-pointer">
+                                    <option value="1">1 - Min</option>
+                                    <option value="2">2 - Low</option>
+                                    <option value="3" selected>3 - Default</option>
+                                    <option value="4">4 - High</option>
+                                    <option value="5">5 - Urgent</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="notif-tag" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Tag / Emoji</label>
+                                <select id="notif-tag" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 cursor-pointer">
+                                    <option value="bell">🔔 Bell (bell)</option>
+                                    <option value="rocket">🚀 Rocket (rocket)</option>
+                                    <option value="warning">⚠️ Warning (warning)</option>
+                                    <option value="tada">🎉 Tada (tada)</option>
+                                    <option value="white_check_mark">✅ Check (white_check_mark)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <button 
+                            type="submit" 
+                            id="send-btn"
+                            class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition-all cursor-pointer disabled:opacity-60"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                            </svg>
+                            <span id="send-btn-text">Send Notification</span>
+                        </button>
+                    </form>
+                </section>
+
+                <!-- 6. Quick Instructions Card -->
+                <section class="bg-gradient-to-br from-indigo-50 to-slate-50 dark:from-indigo-950/30 dark:to-slate-900 rounded-2xl border border-indigo-100 dark:border-indigo-900/50 p-5">
+                    <h3 class="text-sm font-semibold text-indigo-900 dark:text-indigo-200 mb-3 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        How to Test on Two Devices (3 Quick Steps)
+                    </h3>
+                    <ol class="space-y-2 text-xs text-slate-600 dark:text-slate-300 list-decimal list-inside leading-relaxed">
+                        <li>Open your phone's camera and <strong>scan the QR code</strong> above (or tap <strong>Copy Share Link</strong> / <strong>Share Link</strong> and send it to your other device).</li>
+                        <li>The second device will <strong>automatically detect the topic</strong> and connect—no manual typing required!</li>
+                        <li>Tap <strong>Enable Browser Notifications</strong> on both devices, then hit <strong>Send Notification</strong> to test real-time alerts.</li>
+                    </ol>
+                </section>
+            </div>
+
+            <!-- Right Column: 5. Live Inbox / Activity Log -->
+            <aside class="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6 flex flex-col max-h-[600px] lg:max-h-none">
+                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-base font-semibold">Live Inbox / Activity Log</h2>
+                        <span id="log-count" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">0</span>
+                    </div>
+                    <button 
+                        type="button" 
+                        id="clear-log-btn"
+                        class="text-xs font-medium text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer disabled:opacity-40"
+                        disabled
+                    >
+                        Clear Log
+                    </button>
+                </div>
+
+                <div id="activity-log" class="flex-1 overflow-y-auto space-y-3 pr-1 min-h-[260px]">
+                    <div id="empty-log-state" class="h-full min-h-[260px] flex flex-col items-center justify-center text-center text-slate-400 dark:text-slate-500 p-4">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                            </svg>
+                        </div>
+                        <p class="text-sm font-medium">Waiting for activity...</p>
+                        <p class="text-xs mt-1 max-w-[260px]">Connect to a topic to receive real-time alerts, or send a test message to get started.</p>
+                    </div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script>
+        /**
+         * Cross-Device Notification Tester powered by ntfy.sh
+         * Pure JS: Fetch POST for sending, EventSource SSE for receiving.
+         */
+
+        const PRIORITY_META = {
+            1: { label: 'Min', class: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+            2: { label: 'Low', class: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300' },
+            3: { label: 'Default', class: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300' },
+            4: { label: 'High', class: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
+            5: { label: 'Urgent', class: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
+        };
+
+        const TAG_EMOJIS = {
+            bell: '🔔',
+            rocket: '🚀',
+            warning: '⚠️',
+            tada: '🎉',
+            white_check_mark: '✅'
+        };
+
+        // App State
+        const STORAGE_KEY = 'ntfy_auto_topic_v1';
+        let eventSource = null;
+        let activeTopic = '';
+        let logItemsCount = 0;
+        let audioCtx = null;
+
+        // DOM Elements
+        const permissionBadge = document.getElementById('permission-badge');
+        const permissionDot = document.getElementById('permission-dot');
+        const permissionText = document.getElementById('permission-text');
+        const requestPermissionBtn = document.getElementById('request-permission-btn');
+
+        const qrCodeImg = document.getElementById('qr-code-img');
+        const activeTopicDisplay = document.getElementById('active-topic-display');
+        const copyLinkBtn = document.getElementById('copy-link-btn');
+        const copyLinkText = document.getElementById('copy-link-text');
+        const nativeShareBtn = document.getElementById('native-share-btn');
+
+        const topicInput = document.getElementById('topic-input');
+        const applyTopicBtn = document.getElementById('apply-topic-btn');
+        const generateNewTopicBtn = document.getElementById('generate-new-topic-btn');
+        const connectToggleBtn = document.getElementById('connect-toggle-btn');
+        const connectBtnText = document.getElementById('connect-btn-text');
+        const connectionBadge = document.getElementById('connection-badge');
+        const connectionDot = document.getElementById('connection-dot');
+        const connectionText = document.getElementById('connection-text');
+
+        const sendForm = document.getElementById('send-form');
+        const titleInput = document.getElementById('notif-title');
+        const bodyInput = document.getElementById('notif-body');
+        const prioritySelect = document.getElementById('notif-priority');
+        const tagSelect = document.getElementById('notif-tag');
+        const soundToggle = document.getElementById('sound-toggle');
+        const sendBtn = document.getElementById('send-btn');
+        const sendBtnText = document.getElementById('send-btn-text');
+
+        const toastContainer = document.getElementById('toast-container');
+        const activityLog = document.getElementById('activity-log');
+        const emptyLogState = document.getElementById('empty-log-state');
+        const logCountEl = document.getElementById('log-count');
+        const clearLogBtn = document.getElementById('clear-log-btn');
+
+        /**
+         * Generate a random unique topic name
+         */
+        function generateRandomTopic() {
+            const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+            let suffix = '';
+            for (let i = 0; i < 6; i++) {
+                suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return `notify-${suffix}`;
+        }
+
+        /**
+         * Sanitize topic name for URL safety
+         */
+        function sanitizeTopic(raw) {
+            return String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+        }
+
+        /**
+         * Build the exact shareable URL containing ?topic=<topic>
+         */
+        function buildShareUrl(topic) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('topic', topic);
+            return url.toString();
+        }
+
+        /**
+         * Apply a topic everywhere: state, localStorage, URL, QR code, and UI
+         */
+        function setActiveTopic(topic, autoConnect = true) {
+            const clean = sanitizeTopic(topic);
+            if (!clean) return;
+
+            activeTopic = clean;
+            topicInput.value = clean;
+            activeTopicDisplay.textContent = clean;
+
+            try {
+                localStorage.setItem(STORAGE_KEY, clean);
+            } catch (e) {
+                console.warn('localStorage unavailable:', e);
+            }
+
+            try {
+                const shareUrl = buildShareUrl(clean);
+                window.history.replaceState({}, '', shareUrl);
+                qrCodeImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(shareUrl)}`;
+            } catch (e) {
+                console.warn('URL sync skipped:', e);
+                qrCodeImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`https://ntfy.sh/${clean}`)}`;
+            }
+
+            if (autoConnect) {
+                connectToTopic(clean);
+            }
+        }
+
+        /**
+         * Auto-detect topic from URL query (?topic=...), localStorage, or generate a new one
+         */
+        function initAutoTopic() {
+            let resolvedTopic = '';
+            try {
+                const params = new URLSearchParams(window.location.search);
+                resolvedTopic = sanitizeTopic(params.get('topic'));
+            } catch (e) {
+                console.warn('Could not read URL params:', e);
+            }
+
+            if (!resolvedTopic) {
+                try {
+                    resolvedTopic = sanitizeTopic(localStorage.getItem(STORAGE_KEY));
+                } catch (e) {
+                    console.warn('Could not read localStorage:', e);
+                }
+            }
+
+            if (!resolvedTopic) {
+                resolvedTopic = generateRandomTopic();
+            }
+
+            setActiveTopic(resolvedTopic, true);
+        }
+
+        /**
+         * Update Browser Notification.permission UI
+         */
+        function updatePermissionUI() {
+            if (!('Notification' in window)) {
+                permissionText.textContent = 'Unsupported';
+                permissionDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                requestPermissionBtn.disabled = true;
+                return;
+            }
+            const perm = Notification.permission;
+            if (perm === 'granted') {
+                permissionText.textContent = 'Granted';
+                permissionDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                permissionBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+                requestPermissionBtn.disabled = true;
+                requestPermissionBtn.textContent = 'Alerts Enabled';
+            } else if (perm === 'denied') {
+                permissionText.textContent = 'Denied';
+                permissionDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                permissionBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30';
+                requestPermissionBtn.disabled = false;
+            } else {
+                permissionText.textContent = 'Default';
+                permissionDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+                permissionBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+                requestPermissionBtn.disabled = false;
+            }
+        }
+
+        /**
+         * Request native browser notification permission
+         */
+        async function requestPermission() {
+            if (!('Notification' in window)) return;
+            try {
+                const res = await Notification.requestPermission();
+                updatePermissionUI();
+                if (res === 'granted') {
+                    showToast('Browser Alerts Enabled', 'Native popups will appear for incoming messages.', 'success');
+                }
+            } catch (err) {
+                showToast('Permission Blocked', 'In-app toasts will still display all notifications.', 'warning');
+            }
+        }
+
+        /**
+         * Update Connection Status Badge
+         */
+        function setConnectionStatus(state) {
+            if (state === 'connected') {
+                connectionText.textContent = 'Connected (Auto)';
+                connectionDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+                connectionBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+                connectBtnText.textContent = 'Disconnect';
+                connectToggleBtn.className = 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-sm font-semibold transition-all cursor-pointer';
+            } else if (state === 'connecting') {
+                connectionText.textContent = 'Connecting...';
+                connectionDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-ping';
+                connectionBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+                connectBtnText.textContent = 'Cancel';
+                connectToggleBtn.className = 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-sm font-semibold transition-all cursor-pointer';
+            } else {
+                connectionText.textContent = 'Disconnected';
+                connectionDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                connectionBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+                connectBtnText.textContent = 'Reconnect';
+                connectToggleBtn.className = 'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-sm font-semibold shadow-sm transition-all cursor-pointer';
+            }
+        }
+
+        /**
+         * Connect EventSource to ntfy.sh SSE stream for the given topic
+         */
+        function connectToTopic(topic) {
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+            }
+
+            if (!topic) {
+                setConnectionStatus('disconnected');
+                return;
+            }
+
+            setConnectionStatus('connecting');
+
+            try {
+                eventSource = new EventSource(`https://ntfy.sh/${topic}/sse`);
+
+                eventSource.onopen = () => {
+                    setConnectionStatus('connected');
+                };
+
+                eventSource.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        if (data.event === 'message') {
+                            handleIncomingMessage(data);
+                        }
+                    } catch (err) {
+                        console.error('Failed to parse SSE message:', err);
+                    }
+                };
+
+                eventSource.onerror = () => {
+                    if (eventSource && eventSource.readyState === EventSource.CONNECTING) {
+                        setConnectionStatus('connecting');
+                    }
+                };
+            } catch (err) {
+                setConnectionStatus('disconnected');
+                showToast('Connection Error', 'Could not connect to ntfy.sh.', 'error');
+            }
+        }
+
+        /**
+         * Toggle live SSE connection
+         */
+        function toggleConnection() {
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+                setConnectionStatus('disconnected');
+                showToast('Disconnected', 'Paused listening for notifications.', 'info');
+            } else {
+                connectToTopic(activeTopic || sanitizeTopic(topicInput.value));
+            }
+        }
+
+        /**
+         * Copy full shareable URL to clipboard (with iframe-safe execCommand fallback)
+         */
+        function copyShareLink() {
+            const shareUrl = buildShareUrl(activeTopic);
+            const temp = document.createElement('textarea');
+            temp.value = shareUrl;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+
+            copyLinkText.textContent = 'Link Copied!';
+            showToast('Share Link Copied', 'Open it on your second device to connect automatically.', 'info');
+            setTimeout(() => { copyLinkText.textContent = 'Copy Share Link'; }, 1800);
+        }
+
+        /**
+         * Native Web Share API handler (for mobile devices)
+         */
+        async function shareNativeLink() {
+            const shareUrl = buildShareUrl(activeTopic);
+            if (!navigator.share) {
+                copyShareLink();
+                return;
+            }
+            try {
+                await navigator.share({
+                    title: 'Connect Cross-Device Notification Tester',
+                    text: `Open this link to auto-connect to channel ${activeTopic}:`,
+                    url: shareUrl
+                });
+            } catch (err) {
+                // User cancelled share dialog
+            }
+        }
+
+        /**
+         * Escape HTML for safe DOM insertion
+         */
+        function escapeHTML(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Event Listeners
+        requestPermissionBtn.addEventListener('click', requestPermission);
+        copyLinkBtn.addEventListener('click', copyShareLink);
+        nativeShareBtn.addEventListener('click', shareNativeLink);
+        connectToggleBtn.addEventListener('click', toggleConnection);
+
+        applyTopicBtn.addEventListener('click', () => {
+            const nextTopic = sanitizeTopic(topicInput.value);
+            if (!nextTopic) {
+                showToast('Invalid Topic', 'Please enter an alphanumeric topic name.', 'warning');
+                return;
+            }
+            setActiveTopic(nextTopic, true);
+            showToast('Topic Switched', `Now listening on ${nextTopic}`, 'success');
+        });
+
+        generateNewTopicBtn.addEventListener('click', () => {
+            const nextTopic = generateRandomTopic();
+            setActiveTopic(nextTopic, true);
+            showToast('New Topic Generated', `Switched to ${nextTopic}. Scan the new QR code on your other device.`, 'info');
+        });
+
+        sendForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const topic = activeTopic || sanitizeTopic(topicInput.value);
+            if (!topic) {
+                showToast('Missing Topic', 'No active topic available.', 'warning');
+                return;
+            }
+
+            const title = titleInput.value.trim() || 'Hello from Device A';
+            const body = bodyInput.value.trim();
+            const priority = prioritySelect.value;
+            const tag = tagSelect.value;
+            const emoji = TAG_EMOJIS[tag] ? TAG_EMOJIS[tag] + ' ' : '';
+
+            sendBtn.disabled = true;
+            sendBtnText.textContent = 'Sending...';
+
+            try {
+                const res = await fetch(`https://ntfy.sh/${topic}`, {
+                    method: 'POST',
+                    body: body,
+                    headers: {
+                        'Title': title,
+                        'Priority': priority,
+                        'Tags': tag
+                    }
+                });
+
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+                showToast('Sent Successfully', `Delivered to ntfy.sh/${topic}`, 'success');
+                addLogEntry('sent', `${emoji}${title}`, body, Number(priority));
+            } catch (err) {
+                console.error('Send failed:', err);
+                showToast('Send Failed', 'Could not send notification. Check your internet connection.', 'error');
+            } finally {
+                sendBtn.disabled = false;
+                sendBtnText.textContent = 'Send Notification';
+            }
+        });
+
+        /**
+         * Handle incoming ntfy.sh notification event
+         */
+        function handleIncomingMessage(data) {
+            const title = data.title || `New alert (${data.topic})`;
+            const message = data.message || '';
+            const priority = Number(data.priority) || 3;
+            const tags = Array.isArray(data.tags) ? data.tags : [];
+            const emoji = tags.length > 0 && TAG_EMOJIS[tags[0]] ? TAG_EMOJIS[tags[0]] + ' ' : '';
+
+            playChime();
+            showToast(`${emoji}${title}`, message, priority >= 4 ? 'warning' : 'success');
+
+            if ('Notification' in window && Notification.permission === 'granted') {
+                try {
+                    const n = new Notification(`${emoji}${title}`, { body: message });
+                    n.onclick = () => { window.focus(); n.close(); };
+                } catch (e) {
+                    console.warn('Native notification skipped:', e);
+                }
+            }
+
+            addLogEntry('received', `${emoji}${title}`, message, priority);
+        }
+
+        /**
+         * Play a subtle two-note chime via Web Audio API
+         */
+        function playChime() {
+            if (!soundToggle.checked) return;
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+                if (!audioCtx) audioCtx = new AudioContext();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.15, now + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.55);
+            } catch (e) {
+                console.warn('Audio chime skipped:', e);
+            }
+        }
+
+        /**
+         * Display an in-app toast alert
+         */
+        function showToast(title, body, variant = 'info') {
+            const borderMap = {
+                info: 'border-indigo-500/40',
+                success: 'border-emerald-500/40',
+                warning: 'border-amber-500/40',
+                error: 'border-rose-500/40'
+            };
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-start gap-3 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border ${borderMap[variant] || borderMap.info} shadow-xl animate-slide-in`;
+            toast.innerHTML = `
+                <div class="flex-1 min-w-0">
+                    <h4 class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">${escapeHTML(title)}</h4>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 break-words">${escapeHTML(body)}</p>
+                </div>
+                <button type="button" class="toast-close text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer">&times;</button>
+            `;
+            toastContainer.appendChild(toast);
+
+            const remove = () => {
+                if (!toast.parentNode) return;
+                toast.classList.replace('animate-slide-in', 'animate-slide-out');
+                setTimeout(() => toast.remove(), 250);
+            };
+            toast.querySelector('.toast-close').addEventListener('click', remove);
+            setTimeout(remove, 4500);
+        }
+
+        /**
+         * Append a Sent or Received item to the Activity Log
+         */
+        function addLogEntry(direction, title, body, priority = 3) {
+            if (emptyLogState) emptyLogState.classList.add('hidden');
+            logItemsCount++;
+            logCountEl.textContent = logItemsCount;
+            clearLogBtn.disabled = false;
+
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const pMeta = PRIORITY_META[priority] || PRIORITY_META[3];
+            const isSent = direction === 'sent';
+
+            const dirBadge = isSent
+                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300';
+
+            const card = document.createElement('div');
+            card.className = 'p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70';
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${dirBadge}">${isSent ? 'Sent' : 'Received'}</span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${pMeta.class}">P${priority} ${pMeta.label}</span>
+                    </div>
+                    <span class="text-[10px] font-mono text-slate-400 shrink-0">${time}</span>
+                </div>
+                <h4 class="text-xs font-semibold text-slate-900 dark:text-slate-100">${escapeHTML(title)}</h4>
+                <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 break-words">${escapeHTML(body)}</p>
+            `;
+            activityLog.prepend(card);
+        }
+
+        clearLogBtn.addEventListener('click', () => {
+            logItemsCount = 0;
+            logCountEl.textContent = '0';
+            clearLogBtn.disabled = true;
+            activityLog.innerHTML = '';
+            activityLog.appendChild(emptyLogState);
+            emptyLogState.classList.remove('hidden');
+        });
+
+        // Initialize App
+        window.addEventListener('DOMContentLoaded', () => {
+            if (navigator.share) {
+                nativeShareBtn.classList.remove('hidden');
+            }
+            updatePermissionUI();
+            initAutoTopic();
+        });
+    </script>
+</body>
+</html>
